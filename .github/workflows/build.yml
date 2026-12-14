@@ -1,0 +1,32 @@
+name: Build APK
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o iptv_src.zip
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.7" }
+      - name: Lấy khoá ký
+        env:
+          KEY: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          test -n "$KEY" || { echo "Thiếu secret KEYSTORE_B64"; exit 1; }
+          echo "$KEY" | base64 -d > "$RUNNER_TEMP/key.p12"
+      - name: Build
+        working-directory: iptv_src
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          KEYSTORE_FILE: ${{ runner.temp }}/key.p12
+        run: gradle assembleDebug
+      - name: Đăng bản phát hành
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp iptv_src/app/build/outputs/apk/debug/app-debug.apk iptv.apk
+          gh release create "v${{ github.run_number }}" iptv.apk --title "Bản 1.${{ github.run_number }}" --notes "Bản tự động"
